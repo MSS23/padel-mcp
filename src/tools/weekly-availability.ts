@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { addDays, parseLocalDate } from '../utils/dates.js';
+import { addDays, inTimeWindow, parseLocalDate } from '../utils/dates.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { checkVenueAvailability, findNearbyVenues, getVenueDetails } from '../services/playtomic.js';
 import { parseLocation } from '../services/geocoding.js';
@@ -137,9 +137,7 @@ export function registerWeeklyAvailability(server: McpServer): void {
           if (time_start || time_end) {
             slots = slots.filter((slot) => {
               const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-              if (time_start && slotTime < time_start) return false;
-              if (time_end && slotTime > time_end) return false;
-              return true;
+              return inTimeWindow(slotTime, time_start, time_end);
             });
           }
 
