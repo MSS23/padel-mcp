@@ -17,7 +17,8 @@
     "start:stdio": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "demo:widgets": "tsx src/demo/widget-demo.ts",
-    "test": "npm run build:server && node scripts/smoke.mjs"
+    "test:unit": "node --test \"test/*.test.mjs\"",
+    "test": "npm run build:server && npm run test:unit && node scripts/smoke.mjs"
   },
   "dependencies": {
     "@mcp-ui/server": "^5.16.3",

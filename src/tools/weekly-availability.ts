@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import { addDays, parseLocalDate } from '../utils/dates.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { checkVenueAvailability, findNearbyVenues, getVenueDetails } from '../services/playtomic.js';
 import { parseLocation } from '../services/geocoding.js';
@@ -46,14 +47,7 @@ export const weeklyAvailabilitySchema = {
 };
 
 function getDayName(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('en-US', { weekday: 'short' });
-}
-
-function addDays(dateStr: string, days: number): string {
-  const date = new Date(dateStr);
-  date.setDate(date.getDate() + days);
-  return date.toLocaleDateString('en-CA');
+  return parseLocalDate(dateStr).toLocaleDateString('en-US', { weekday: 'short' });
 }
 
 export function registerWeeklyAvailability(server: McpServer): void {
@@ -122,7 +116,7 @@ export function registerWeeklyAvailability(server: McpServer): void {
           if (details) {
             venueCoords = details.coordinates;
             venueAddress = `${details.address}, ${details.city}`;
-            if (venue_id && !venueName) {
+            if (venue_id) {
               venueName = details.name;
             }
           }

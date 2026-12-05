@@ -88,7 +88,8 @@ The only environment variable is `PORT`, and only the HTTP server reads it (see 
 | `npm run build` | Builds the widgets (Vite, to `dist/widgets`) and the server (tsc, to `dist/`) |
 | `npm run build:server` | Builds the server only. This is all the MCP server needs at runtime. |
 | `npm run typecheck` | `tsc --noEmit` over all of `src/`, widgets included |
-| `npm test` | `build:server` followed by `scripts/smoke.mjs`. The smoke test checks the tool list, a search, input validation, set → check alert firing, `set_default_location`, `--check-alerts`, and a tool list over HTTP `/mcp`. It uses a temporary HOME. |
+| `npm run test:unit` | Unit tests in `test/*.test.mjs` (`node:test`, offline, temp HOME). They import `dist/`, so run `build:server` first. |
+| `npm test` | `build:server`, then `test:unit`, then `scripts/smoke.mjs`. The smoke test checks the tool list, a search, input validation, set → check alert firing, `set_default_location`, `--check-alerts`, and a tool list over HTTP `/mcp`. It uses a temporary HOME. |
 | `npm run dev` | HTTP server with hot reload (tsx) |
 | `npm run start:stdio` | stdio server |
 | `npm run demo:widgets` | Writes standalone widget HTML files to `demo/output/` (see `demo/README.md`) |
