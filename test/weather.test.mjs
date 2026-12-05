@@ -71,3 +71,8 @@ test('daily summary condition comes from the middle of the daytime hours', async
   const s = await getDailyWeatherSummary(coords(), '2099-07-01');
   assert.equal(s.condition, 'Clear sky');
 });
+
+test('null hourly values give no weather instead of bad numbers', async () => {
+  stubFetch(() => jsonResponse(forecast('2099-07-01', { precipitation_probability: Array(24).fill(null) })));
+  assert.equal(await getWeatherForSlot(coords(), '2099-07-01T18:00:00'), null);
+});

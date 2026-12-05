@@ -966,8 +966,8 @@ export async function findAvailableGames(
       }
 
       // Add distance info
-      (slot as any).distance_km = venue.distance_km;
-      allSlots.push(slot);
+      // Copy: the slot may belong to checkVenueAvailability's cache, shared with other callers.
+      allSlots.push({ ...slot, distance_km: venue.distance_km } as TimeSlot);
     }
   }
 
@@ -1115,8 +1115,8 @@ export async function findAvailableGamesWithFilters(
       if (filters.max_price && slot.price > filters.max_price) continue;
       if (filters.has_lighting && !slot.has_lighting) continue;
 
-      (slot as any).distance_km = venue.distance_km;
-      allSlots.push(slot);
+      // Copy: the slot may belong to checkVenueAvailability's cache, shared with other callers.
+      allSlots.push({ ...slot, distance_km: venue.distance_km } as TimeSlot);
     }
   }
 

@@ -4,7 +4,7 @@
  * atomic (temp file + rename) and serialised per file within this process.
  */
 
-import { readFile, writeFile, rename, mkdir } from 'fs/promises';
+import { readFile, writeFile, rename, mkdir, rm } from 'fs/promises';
 import { dirname } from 'path';
 
 /** Read JSON; a missing file gives `fallback()`, a corrupt one is moved aside first. */
@@ -26,11 +26,32 @@ export async function readJson<T>(path: string, fallback: () => T): Promise<T> {
   }
 }
 
-export async function writeJsonAtomic(path: string, data: unknown): Promise<void> {
+/**
+ * Windows refuses to replace a file another process has open (EPERM/EACCES/EBUSY);
+ * that clears in milliseconds, so retry with backoff (~1 s total) like graceful-fs.
+ */
+export async function renameRetry(from: string, to: string, doRename = rename): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await doRename(from, to);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
+      await new Promise((r) => setTimeout(r, 10 * (attempt + 1)));
+    }
+  }
+}
+
+export async function writeJsonAtomic(path: string, data: unknown, doRename = rename): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(tmp, JSON.stringify(data, null, 2));
-  await rename(tmp, path);
+  try {
+    await renameRetry(tmp, path, doRename);
+  } catch (error) {
+    await rm(tmp, { force: true });
+    throw error;
+  }
 }
 
 const queues = new Map<string, Promise<unknown>>();

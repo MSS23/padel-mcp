@@ -22,7 +22,7 @@
 
 ### Changed
 
-- The HTML widgets (slot cards, the favourite confirmation, the `book_court` checkout) are attached only for clients that render them. That means Goose or an MCP-UI host by client name, the MCP Apps UI extension capability, or ChatGPT/OpenAI. Over stateless HTTP the server checks the `User-Agent` header. Other clients get text only. Without a widget client, `book_court` replies with text saying that it needs one.
+- The HTML widgets (slot cards, the favourite confirmation, the `book_court` checkout) are attached only for clients that render them. That means Goose or an MCP-UI host by client name, or ChatGPT/OpenAI. MCP Apps hosts get no widget: the server registers no `ui://` resource. Over stateless HTTP the server checks the `User-Agent` header. Other clients get text only. Without a widget client, `book_court` replies with text saying that it needs one.
 - Shorter tool descriptions and server instructions.
 - `find_available_games` gained `duration`, `max_price` and `sort` (`time`, `price`, `distance`).
 
@@ -38,7 +38,7 @@
 
 ### Tooling
 - GitHub Actions CI (`.github/workflows/ci.yml`): typecheck, test and widget build on Node 22 for pushes to `main` and pull requests.
-- `engines.node` set to `^20.19.0 || >=22.12.0` (Vite 8's minimum).
+- `engines.node` set to `>=22.12.0` (Vite 8 needs 20.19+, Node 20 is end-of-life, and `node --test` globs need 21+).
 
 ### Fixed
 
@@ -61,6 +61,9 @@
 - Nominatim's 1 request/second limit was not enforced; concurrent lookups (e.g. several HTTP clients) fired at once. Requests are now spaced 1 s apart per process.
 - The geocoding cache key kept repeated inner whitespace, so `"Padel Town,  UK"` and `"padel town, uk"` were separate lookups.
 - HTTP `405` on `/mcp` (GET, DELETE, ...) had no `Allow` header, which RFC 9110 requires; it now sends `Allow: POST`.
+- Saving alerts or favourites on Windows failed with EPERM when another process had the file open. The rename now retries for about 1 s, and the temp file is removed if it still fails.
+- A null hourly value from Open-Meteo made the whole search fail `outputSchema` validation. That slot now has no weather.
+- `check_availability` showed a distance that an earlier search had written onto cached slots. Searches now copy slots instead of changing the cached ones.
 
 ### Added
 

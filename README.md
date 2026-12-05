@@ -11,7 +11,7 @@ npm ci
 npm test          # builds the server, starts it over stdio, runs a smoke test
 ```
 
-Requires Node 20.19+ or 22.12+ (Vite 8's minimum; developed on Node 22). GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build:widgets` on Node 22 for every push to `main` and every pull request.
+Requires Node 22.12+ (Node 20 is end-of-life; `test:unit` relies on `node --test` globs). GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build:widgets` on Node 22 for every push to `main` and every pull request.
 
 ### Claude Code
 
@@ -59,7 +59,7 @@ Locations accept a place name or postcode (geocoded through OpenStreetMap Nomina
 
 - **Text:** one line per venue (venue_id, distance, slot count, cheapest price and price per hour), then the first 10 options. An option is one venue, time and price; several free courts at that time are one line. Each line has the venue_id, date and time, minutes, price, courts, weather and a demo booking link.
 - **`structuredContent`** (declared with an `outputSchema`): `search`, `total_found`, `venues[]` and up to `max_results` options in `slots[]`.
-- **Widget:** the HTML slot cards are attached only when the client renders them: Goose or an MCP-UI host (`text/html`), or ChatGPT (`text/html+skybridge`). The server decides from the client name sent at initialize, the MCP Apps UI extension capability, or, over stateless HTTP, the `User-Agent` header. Other clients get no resource. A typical search fell from about 189 KB to about 8 KB.
+- **Widget:** the HTML slot cards are attached only when the client renders them: Goose or an MCP-UI host (`text/html`), or ChatGPT (`text/html+skybridge`). The server decides from the client name sent at initialize or, over stateless HTTP, the `User-Agent` header. Other clients get no resource. A typical search fell from about 189 KB to about 8 KB.
 
 ### Favourites and alerts
 

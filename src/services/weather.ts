@@ -209,7 +209,11 @@ export async function getWeatherForSlot(
 /**
  * Extract weather info at a specific index from the forecast
  */
-function extractWeatherAtIndex(forecast: OpenMeteoResponse, index: number): WeatherInfo {
+function extractWeatherAtIndex(forecast: OpenMeteoResponse, index: number): WeatherInfo | null {
+  const h = forecast.hourly;
+  // Open-Meteo can return null for an hour; treat that slot as having no forecast.
+  const values = [h.weathercode, h.precipitation_probability, h.windspeed_10m, h.temperature_2m, h.apparent_temperature, h.relative_humidity_2m];
+  if (values.some((arr) => !Number.isFinite(arr[index]))) return null;
   const weatherCode = forecast.hourly.weathercode[index];
   const precipChance = forecast.hourly.precipitation_probability[index];
   const windSpeed = forecast.hourly.windspeed_10m[index];

@@ -46,3 +46,10 @@ test('cached venue distances belong to the caller, not a nearby earlier caller',
   const id = a[0].id;
   assert.notEqual(a.find((v) => v.id === id).distance_km, b.find((v) => v.id === id).distance_km);
 });
+
+test('a search does not write its distance onto cached venue slots', async () => {
+  await findAvailableGames({ latitude: 51.6, longitude: -0.1 }, localDate(2), undefined, undefined, 50);
+  const slots = await checkVenueAvailability('london-chiswick', localDate(2));
+  assert.ok(slots.length > 0);
+  assert.ok(slots.every((s) => s.distance_km === undefined), 'cached slots must not carry a search distance');
+});

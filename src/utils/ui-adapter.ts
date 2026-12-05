@@ -229,8 +229,7 @@ export function detectClientType(context?: {
 
 /**
  * Which widget format the calling client renders, or null if it renders none.
- * Uses the clientInfo name from initialize, the MCP Apps UI extension capability,
- * and (for stateless HTTP, where each request has a fresh server that never saw
+ * Uses the clientInfo name from initialize and (for stateless HTTP, where each request has a fresh server that never saw
  * initialize) the request's User-Agent header.
  */
 export function uiClientFor(
@@ -240,8 +239,9 @@ export function uiClientFor(
   const name = server.server.getClientVersion()?.name ?? '';
   const ua = extra?.requestInfo?.headers?.['user-agent'] ?? '';
   const type = detectClientType({ userAgent: `${name} ${Array.isArray(ua) ? ua.join(' ') : ua}` });
-  if (type !== 'auto') return type;
-  return server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'] ? 'goose' : null;
+  // MCP Apps hosts (io.modelcontextprotocol/ui) need a registered ui:// resource, which this
+  // server does not have, so they get no widget rather than an mcp-ui one they cannot show.
+  return type === 'auto' ? null : type;
 }
 
 /**

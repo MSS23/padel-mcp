@@ -9,7 +9,7 @@
     "padel-finder-mcp": "./dist/index.js"
   },
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "build": "npm run build:widgets && npm run build:server",
