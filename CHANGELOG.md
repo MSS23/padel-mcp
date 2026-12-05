@@ -9,7 +9,7 @@
 - `get_weekly_availability` with a `venue_id` showed the ID instead of the venue name.
 - Past dates returned bookable simulated slots in every search tool; the mock source now returns none.
 - `findNearbyVenues` cache key ignored `maxResults`, so `get_weekly_availability` (which asks for 1 venue) made `find_available_games` / `find_nearby_courts` return a single venue for the next hour. The key also rounded coordinates to 2 dp, so a nearby caller got the first caller's distances; it now uses 4 dp.
-- A time window that crosses midnight (e.g. `22:00`-`01:00`) matched nothing; it now wraps (search tools and weekly view).
+- A time window that crosses midnight (e.g. `22:00`-`01:00`) matched nothing; it now wraps in every tool that filters by start time (search tools, `check_availability`, favourites quick check, weekly view, alerts).
 - A venue exactly at the search point reported `distance_km: undefined` instead of `0`.
 - Per-slot weather looked up the slot's UTC hour in Open-Meteo's venue-local forecast, so during BST every slot showed the previous hour's weather. Slot times are now matched by wall clock (or shifted by the forecast's `utc_offset_seconds` when they carry an offset).
 - A failed or hanging Open-Meteo call was retried for every slot with no timeout. The fetch now times out after 5 s and a failure is cached for 2 minutes.

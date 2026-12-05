@@ -13,6 +13,7 @@ import { generateSlotCalendarLink, formatCalendarLinkMarkdown } from '../utils/c
 import { generateSlotBookingUrl, formatBookingLinkMarkdown } from '../utils/booking.js';
 import { createSlotCardsResource, createEmptyStateResource, createUIToolResponse } from '../utils/ui-resources.js';
 import type { EnhancedTimeSlot, Coordinates } from '../types/index.js';
+import { inTimeWindow } from '../utils/dates.js';
 
 export const checkAvailabilitySchema = {
   venue_id: z
@@ -83,14 +84,7 @@ export function registerCheckAvailability(server: McpServer): void {
       // Filter by time if specified
       const filteredSlots = slots.filter((slot) => {
         const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-
-        if (start_time && slotTime < start_time) {
-          return false;
-        }
-        if (end_time && slotTime > end_time) {
-          return false;
-        }
-        return true;
+        return inTimeWindow(slotTime, start_time, end_time);
       });
 
       if (filteredSlots.length === 0) {

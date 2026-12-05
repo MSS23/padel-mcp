@@ -23,6 +23,17 @@ test('a time window crossing midnight matches late slots', async () => {
   assert.ok(slots.every((s) => s.start_time.slice(11, 16) >= '22:00'));
 });
 
+test('check_availability also wraps a midnight-crossing window', async () => {
+  const { connectClient, text } = await import('./helpers.mjs');
+  const client = await connectClient();
+  const r = await client.callTool({
+    name: 'check_availability',
+    arguments: { venue_id: 'london-chiswick', date: localDate(1), start_time: '22:00', end_time: '01:00', include_weather: false },
+  });
+  assert.match(text(r), /22:00/);
+  assert.doesNotMatch(text(r), /No available slots/);
+});
+
 test('distance 0 is reported as 0, not missing', async () => {
   const [v] = await findNearbyVenues({ latitude: 51.4927, longitude: -0.2674 }, 1, 50);
   const venues = await findNearbyVenues(v.coordinates, 1, 50);

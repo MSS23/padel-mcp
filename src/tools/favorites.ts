@@ -10,6 +10,7 @@ import { preferences } from '../services/preferences.js';
 import { checkVenueAvailability, getVenueDetails } from '../services/playtomic.js';
 import { bundleWidget } from '../widget-renderer/bundler.js';
 import { detectClientType, getUIAdapter } from '../utils/ui-adapter.js';
+import { inTimeWindow } from '../utils/dates.js';
 
 export const saveFavoriteSchema = {
   venue_id: z.string().describe('The venue ID to save'),
@@ -245,9 +246,7 @@ export function registerFavorites(server: McpServer): void {
           if (timeRange.start || timeRange.end) {
             slots = slots.filter((slot) => {
               const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-              if (timeRange.start && slotTime < timeRange.start) return false;
-              if (timeRange.end && slotTime > timeRange.end) return false;
-              return true;
+              return inTimeWindow(slotTime, timeRange.start, timeRange.end);
             });
           }
 
