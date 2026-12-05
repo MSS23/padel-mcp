@@ -22,6 +22,8 @@
 - A failed webhook (non-2xx, network error) or log write still marked the alert triggered, so it was never delivered. Delivery failures now leave the alert armed for the next check, and the webhook has a 10 s timeout so `--check-alerts` cannot hang.
 - An alert is re-read under the file lock before it fires, so a stale copy cannot fire it twice.
 - Alert de-duplication ignored the end time and delivery method: a second alert with a wider window or a webhook silently returned the first one.
+- Nominatim's 1 request/second limit was not enforced; concurrent lookups (e.g. several HTTP clients) fired at once. Requests are now spaced 1 s apart per process.
+- The geocoding cache key kept repeated inner whitespace, so `"Padel Town,  UK"` and `"padel town, uk"` were separate lookups.
 
 ### Added
 
