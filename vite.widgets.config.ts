@@ -6,16 +6,16 @@ export default defineConfig({
   build: {
     outDir: 'dist/widgets',
     lib: {
-      entry: resolve(__dirname, 'src/widgets/index.ts'),
+      entry: resolve(import.meta.dirname, 'src/widgets/index.ts'),
       formats: ['es'],
       fileName: (format) => `widgets.${format}.js`,
     },
     rollupOptions: {
       input: {
-        SlotCards: resolve(__dirname, 'src/widgets/SlotCards/index.tsx'),
-        SearchForm: resolve(__dirname, 'src/widgets/SearchForm/index.tsx'),
-        WeeklyCalendar: resolve(__dirname, 'src/widgets/WeeklyCalendar/index.tsx'),
-        PriceComparison: resolve(__dirname, 'src/widgets/PriceComparison/index.tsx'),
+        SlotCards: resolve(import.meta.dirname, 'src/widgets/SlotCards/index.tsx'),
+        SearchForm: resolve(import.meta.dirname, 'src/widgets/SearchForm/index.tsx'),
+        WeeklyCalendar: resolve(import.meta.dirname, 'src/widgets/WeeklyCalendar/index.tsx'),
+        PriceComparison: resolve(import.meta.dirname, 'src/widgets/PriceComparison/index.tsx'),
       },
       output: {
         entryFileNames: '[name].js',
@@ -24,7 +24,7 @@ export default defineConfig({
       },
       external: [],
     },
-    minify: 'esbuild',
+    minify: true,
     target: 'es2020',
     cssCodeSplit: false,
     // Bundle size budget: 200KB per widget

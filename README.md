@@ -11,7 +11,7 @@ npm ci
 npm test          # builds the server, starts it over stdio, runs a smoke test
 ```
 
-Requires Node 18+ (developed on Node 22).
+Requires Node 20.19+ or 22.12+ (Vite 8's minimum; developed on Node 22). GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck`, `npm test` and `npm run build:widgets` on Node 22 for every push to `main` and every pull request.
 
 ### Claude Code
 
