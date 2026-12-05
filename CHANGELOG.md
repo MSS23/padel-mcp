@@ -24,6 +24,7 @@
 - Alert de-duplication ignored the end time and delivery method: a second alert with a wider window or a webhook silently returned the first one.
 - Nominatim's 1 request/second limit was not enforced; concurrent lookups (e.g. several HTTP clients) fired at once. Requests are now spaced 1 s apart per process.
 - The geocoding cache key kept repeated inner whitespace, so `"Padel Town,  UK"` and `"padel town, uk"` were separate lookups.
+- HTTP `405` on `/mcp` (GET, DELETE, ...) had no `Allow` header, which RFC 9110 requires; it now sends `Allow: POST`.
 
 ### Added
 
