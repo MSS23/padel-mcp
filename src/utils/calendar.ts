@@ -13,9 +13,14 @@ export interface CalendarEventParams {
 }
 
 /**
- * Convert ISO datetime to Google Calendar format (YYYYMMDDTHHmmssZ)
+ * Convert ISO datetime to Google Calendar format: YYYYMMDDTHHmmssZ, or floating
+ * YYYYMMDDTHHmmss (the viewer's calendar zone) when the input has no offset, so the
+ * server's own time zone never shifts a venue-local slot time.
  */
 function toGoogleCalendarFormat(isoDate: string): string {
+  if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(isoDate)) {
+    return isoDate.slice(0, 19).replace(/[-:]/g, '');
+  }
   const date = new Date(isoDate);
   return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }

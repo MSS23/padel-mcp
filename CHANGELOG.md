@@ -15,6 +15,7 @@
 - A failed or hanging Open-Meteo call was retried for every slot with no timeout. The fetch now times out after 5 s and a failure is cached for 2 minutes.
 - Weather codes 66-86 (including "Slight rain showers") were all marked "severe weather" by a `>= 65` check; only heavy/freezing rain, snow, violent showers and thunderstorms are now.
 - The weekly view's daily condition was read from about 06:00 instead of the middle of the daytime hours (wrong array index).
+- Google Calendar links converted venue-local slot times through the server's time zone, so a server outside the UK (or on UTC during BST) shifted the event. Times without an offset are now sent as floating local times.
 
 ### Added
 
