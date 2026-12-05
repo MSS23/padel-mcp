@@ -16,6 +16,12 @@
 - Weather codes 66-86 (including "Slight rain showers") were all marked "severe weather" by a `>= 65` check; only heavy/freezing rain, snow, violent showers and thunderstorms are now.
 - The weekly view's daily condition was read from about 06:00 instead of the middle of the daytime hours (wrong array index).
 - Google Calendar links converted venue-local slot times through the server's time zone, so a server outside the UK (or on UTC during BST) shifted the event. Times without an offset are now sent as floating local times.
+- Alerts and preferences were read from disk once per process and then written back from memory. A `--check-alerts` run that fired an alert was undone by the next write from a running server, so the alert fired again; favourites saved by another server process were dropped. Every read now hits disk and writes are read-modify-write (`src/utils/json-store.ts`).
+- A corrupt `alerts.json` / `preferences.json` was treated as empty and overwritten on the next save. It is now moved to `<file>.corrupt-<timestamp>` first.
+- JSON files are written atomically (temp file + rename) and writes within one process are serialised.
+- A failed webhook (non-2xx, network error) or log write still marked the alert triggered, so it was never delivered. Delivery failures now leave the alert armed for the next check, and the webhook has a 10 s timeout so `--check-alerts` cannot hang.
+- An alert is re-read under the file lock before it fires, so a stale copy cannot fire it twice.
+- Alert de-duplication ignored the end time and delivery method: a second alert with a wider window or a webhook silently returned the first one.
 
 ### Added
 

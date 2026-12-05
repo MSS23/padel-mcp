@@ -5,26 +5,26 @@
  * Alerts are stored in a JSON file and survive server restarts.
  */
 
-import { readFile, writeFile, mkdir, appendFile } from 'fs/promises';
+import { mkdir, appendFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { randomUUID } from 'crypto';
 import { checkVenueAvailability } from './playtomic.js';
 import type { PersistentAlert, AlertCheckResult, TimeSlot } from '../types/index.js';
 import { generateSlotBookingUrl } from '../utils/booking.js';
+import { inTimeWindow } from '../utils/dates.js';
+import { readJson, updateJson } from '../utils/json-store.js';
 
 interface AlertsData {
   alerts: PersistentAlert[];
 }
 
-const DEFAULT_DATA: AlertsData = {
-  alerts: [],
-};
+const emptyData = (): AlertsData => ({ alerts: [] });
+const WEBHOOK_TIMEOUT_MS = 10_000;
 
 class AlertsService {
   private alertsPath: string;
   private logPath: string;
-  private data: AlertsData | null = null;
 
   constructor() {
     const baseDir = join(homedir(), '.padel-finder');
@@ -33,37 +33,20 @@ class AlertsService {
   }
 
   /**
-   * Load alerts from disk
+   * Load alerts from disk. Always re-read: `--check-alerts` and other server
+   * processes write the same file, so an in-memory copy goes stale.
    */
   async load(): Promise<AlertsData> {
-    if (this.data) {
-      return this.data;
-    }
-
-    try {
-      const content = await readFile(this.alertsPath, 'utf-8');
-      this.data = { ...DEFAULT_DATA, ...JSON.parse(content) };
-    } catch {
-      this.data = { ...DEFAULT_DATA };
-    }
-
-    return this.data!;
+    const data = await readJson(this.alertsPath, emptyData);
+    return Array.isArray(data.alerts) ? data : emptyData();
   }
 
-  /**
-   * Save alerts to disk
-   */
-  async save(): Promise<void> {
-    if (!this.data) {
-      return;
-    }
-
-    try {
-      await mkdir(dirname(this.alertsPath), { recursive: true });
-      await writeFile(this.alertsPath, JSON.stringify(this.data, null, 2));
-    } catch (error) {
-      console.error('Failed to save alerts:', error);
-    }
+  /** Read-modify-write the alerts file (atomic, serialised in this process). */
+  private update<R>(fn: (data: AlertsData) => R | Promise<R>): Promise<R> {
+    return updateJson(this.alertsPath, emptyData, (data) => {
+      if (!Array.isArray(data.alerts)) data.alerts = [];
+      return fn(data);
+    });
   }
 
   /**
@@ -102,71 +85,63 @@ class AlertsService {
     notification_method: 'webhook' | 'log' | 'callback';
     webhook_url?: string;
   }): Promise<PersistentAlert> {
-    const data = await this.load();
+    return this.update((data) => {
+      // Check for duplicate (same watch and same delivery)
+      const existing = data.alerts.find(
+        (a) =>
+          a.venue_id === params.venue_id &&
+          a.date === params.date &&
+          a.time_start === params.time_start &&
+          a.time_end === params.time_end &&
+          a.notification_method === params.notification_method &&
+          a.webhook_url === params.webhook_url &&
+          a.active &&
+          !a.triggered
+      );
 
-    // Check for duplicate
-    const existing = data.alerts.find(
-      (a) =>
-        a.venue_id === params.venue_id &&
-        a.date === params.date &&
-        a.time_start === params.time_start &&
-        a.active &&
-        !a.triggered
-    );
+      if (existing) {
+        return existing;
+      }
 
-    if (existing) {
-      return existing;
-    }
+      const alert: PersistentAlert = {
+        id: randomUUID(),
+        venue_id: params.venue_id,
+        venue_name: params.venue_name,
+        date: params.date,
+        time_start: params.time_start,
+        time_end: params.time_end,
+        created_at: new Date().toISOString(),
+        active: true,
+        notification_method: params.notification_method,
+        webhook_url: params.webhook_url,
+        triggered: false,
+      };
 
-    const alert: PersistentAlert = {
-      id: randomUUID(),
-      venue_id: params.venue_id,
-      venue_name: params.venue_name,
-      date: params.date,
-      time_start: params.time_start,
-      time_end: params.time_end,
-      created_at: new Date().toISOString(),
-      active: true,
-      notification_method: params.notification_method,
-      webhook_url: params.webhook_url,
-      triggered: false,
-    };
-
-    data.alerts.push(alert);
-    await this.save();
-    return alert;
+      data.alerts.push(alert);
+      return alert;
+    });
   }
 
   /**
    * Cancel an alert
    */
   async cancelAlert(alertId: string): Promise<boolean> {
-    const data = await this.load();
-    const alert = data.alerts.find((a) => a.id === alertId);
-
-    if (alert) {
-      alert.active = false;
-      await this.save();
-      return true;
-    }
-
-    return false;
+    return this.update((data) => {
+      const alert = data.alerts.find((a) => a.id === alertId);
+      if (alert) alert.active = false;
+      return Boolean(alert);
+    });
   }
 
   /**
    * Delete an alert
    */
   async deleteAlert(alertId: string): Promise<boolean> {
-    const data = await this.load();
-    const initialLength = data.alerts.length;
-    data.alerts = data.alerts.filter((a) => a.id !== alertId);
-
-    if (data.alerts.length < initialLength) {
-      await this.save();
-      return true;
-    }
-
-    return false;
+    return this.update((data) => {
+      const initialLength = data.alerts.length;
+      data.alerts = data.alerts.filter((a) => a.id !== alertId);
+      return data.alerts.length < initialLength;
+    });
   }
 
   /**
@@ -189,25 +164,27 @@ class AlertsService {
       // Filter by time range
       const matchingSlots = slots.filter((slot) => {
         const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-        return slotTime >= alert.time_start && slotTime <= alert.time_end;
+        return inTimeWindow(slotTime, alert.time_start, alert.time_end);
       });
 
-      if (matchingSlots.length > 0) {
-        result.available_slots = matchingSlots;
-
-        // Send notification
-        await this.notifyAlert(alert, matchingSlots);
-        result.notified = true;
-
-        // Mark as triggered
-        alert.triggered = true;
-        alert.last_checked = new Date().toISOString();
-        await this.save();
-      } else {
-        // Update last checked
-        alert.last_checked = new Date().toISOString();
-        await this.save();
-      }
+      // Re-check the stored alert under the file lock so it fires once even if the caller's
+      // copy is stale. Mark it triggered only after delivery succeeds: a failed delivery
+      // throws, nothing is written, and the next check retries.
+      await this.update(async (data) => {
+        const stored = data.alerts.find((a) => a.id === alert.id);
+        if (!stored || !stored.active || stored.triggered) {
+          if (stored) Object.assign(alert, stored);
+          return;
+        }
+        stored.last_checked = new Date().toISOString();
+        if (matchingSlots.length > 0) {
+          await this.notifyAlert(stored, matchingSlots);
+          stored.triggered = true;
+          result.available_slots = matchingSlots;
+          result.notified = true;
+        }
+        Object.assign(alert, stored);
+      });
     } catch (error) {
       console.error(`Error checking alert ${alert.id}:`, error);
     }
@@ -234,7 +211,7 @@ class AlertsService {
   }
 
   /**
-   * Send notification for an alert
+   * Send notification for an alert. Throws if delivery fails.
    */
   private async notifyAlert(alert: PersistentAlert, slots: TimeSlot[]): Promise<void> {
     const payload = {
@@ -274,24 +251,21 @@ class AlertsService {
   }
 
   /**
-   * Send webhook notification
+   * Send webhook notification. Throws on a network error, timeout or non-2xx response.
    */
   private async sendWebhook(url: string, payload: object): Promise<void> {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'PadelFinderMCP/2.0',
-        },
-        body: JSON.stringify(payload),
-      });
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'PadelFinderMCP/2.0',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+    });
 
-      if (!response.ok) {
-        console.error(`Webhook failed: ${response.status} ${response.statusText}`);
-      }
-    } catch (error) {
-      console.error('Webhook error:', error);
+    if (!response.ok) {
+      throw new Error(`Webhook failed: ${response.status} ${response.statusText}`);
     }
   }
 
@@ -299,31 +273,21 @@ class AlertsService {
    * Log notification to file
    */
   private async logNotification(payload: object): Promise<void> {
-    try {
-      await mkdir(dirname(this.logPath), { recursive: true });
-      const logEntry = `[${new Date().toISOString()}] ${JSON.stringify(payload)}\n`;
-      await appendFile(this.logPath, logEntry);
-    } catch (error) {
-      console.error('Failed to log notification:', error);
-    }
+    await mkdir(dirname(this.logPath), { recursive: true });
+    const logEntry = `[${new Date().toISOString()}] ${JSON.stringify(payload)}\n`;
+    await appendFile(this.logPath, logEntry);
   }
 
   /**
    * Clean up expired alerts (past date)
    */
   async cleanupExpired(): Promise<number> {
-    const data = await this.load();
     const today = new Date().toLocaleDateString('en-CA');
-    const initialLength = data.alerts.length;
-
-    data.alerts = data.alerts.filter((a) => a.date >= today);
-
-    const removed = initialLength - data.alerts.length;
-    if (removed > 0) {
-      await this.save();
-    }
-
-    return removed;
+    return this.update((data) => {
+      const initialLength = data.alerts.length;
+      data.alerts = data.alerts.filter((a) => a.date >= today);
+      return initialLength - data.alerts.length;
+    });
   }
 }
 
