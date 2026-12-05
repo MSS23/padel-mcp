@@ -22,8 +22,8 @@
   "dependencies": {
     "@mcp-ui/server": "^5.16.3",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "preact": "^10.19.0",
-    "preact-render-to-string": "^6.3.0",
+    "preact": "^11.3.0",
+    "preact-render-to-string": "^6.8.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
