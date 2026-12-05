@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { bundleWidget } from '../widget-renderer/bundler.js';
-import { detectClientType, getUIAdapter } from '../utils/ui-adapter.js';
+import { uiClientFor } from '../utils/ui-adapter.js';
 
 export const bookCourtSchema = {
   venue_id: z.string().describe('The venue ID'),
@@ -24,7 +24,7 @@ export function registerBookCourt(server: McpServer): void {
     'book_court',
     'DEMO ONLY: opens a simulated checkout widget for a slot. No real booking or payment is made and nothing is sent to Playtomic. Only call when the user explicitly wants to try the demo checkout.',
     bookCourtSchema,
-    async (params) => {
+    async (params, extra) => {
       const {
         venue_id,
         venue_name,
@@ -35,9 +35,12 @@ export function registerBookCourt(server: McpServer): void {
         court_name,
       } = params;
 
-      // Detect client type
-      const clientType = detectClientType();
-      const uiAdapter = getUIAdapter(clientType);
+      const clientType = uiClientFor(server, extra);
+      if (!clientType) {
+        return {
+          content: [{ type: 'text' as const, text: 'The demo checkout is a widget, and this client does not render widgets (Goose and ChatGPT do). Nothing was booked; no booking is ever made.' }],
+        };
+      }
 
       // Generate checkout wizard widget
       const widgetHtml = await bundleWidget('CheckoutWizard', {
@@ -55,7 +58,7 @@ export function registerBookCourt(server: McpServer): void {
       });
 
       // Return response based on client type
-      if (clientType === 'chatgpt' || clientType === 'auto') {
+      if (clientType === 'chatgpt') {
         return {
           content: [
             {

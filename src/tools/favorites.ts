@@ -9,7 +9,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { preferences } from '../services/preferences.js';
 import { checkVenueAvailability, getVenueDetails } from '../services/playtomic.js';
 import { bundleWidget } from '../widget-renderer/bundler.js';
-import { detectClientType, getUIAdapter } from '../utils/ui-adapter.js';
+import { uiClientFor } from '../utils/ui-adapter.js';
 
 export const saveFavoriteSchema = {
   venue_id: z.string().describe('The venue ID to save'),
@@ -65,9 +65,9 @@ export function registerFavorites(server: McpServer): void {
   // Save favorite
   server.tool(
     'save_favorite_venue',
-    'Save a venue to your favorites for quick access. You can optionally give it a nickname.',
+    'Save a venue_id to favourites, with an optional nickname.',
     saveFavoriteSchema,
-    async ({ venue_id, venue_name, nickname }) => {
+    async ({ venue_id, venue_name, nickname }, extra) => {
       const favorite = await preferences.addFavorite({
         venue_id,
         venue_name,
@@ -76,10 +76,8 @@ export function registerFavorites(server: McpServer): void {
 
       const favorites = await preferences.getFavorites();
 
-      // Detect client type and create confirmation widget
-      const clientType = detectClientType();
-      
-      if (clientType === 'chatgpt' || clientType === 'auto') {
+      // Confirmation widget only for clients that render widgets
+      if (uiClientFor(server, extra)) {
         const widgetHtml = await bundleWidget('FavoriteConfirmation', {
           venue: {
             id: venue_id,
@@ -123,7 +121,7 @@ export function registerFavorites(server: McpServer): void {
   // Remove favorite
   server.tool(
     'remove_favorite_venue',
-    'Remove a venue from your favorites.',
+    'Remove a venue_id from favourites.',
     removeFavoriteSchema,
     async ({ venue_id }) => {
       const removed = await preferences.removeFavorite(venue_id);
@@ -153,7 +151,7 @@ export function registerFavorites(server: McpServer): void {
   // List favorites
   server.tool(
     'list_favorite_venues',
-    'List all your saved favorite venues.',
+    'List saved favourite venues.',
     listFavoritesSchema,
     async () => {
       const favorites = await preferences.getFavorites();
@@ -203,7 +201,7 @@ export function registerFavorites(server: McpServer): void {
   // Quick check
   server.tool(
     'quick_book_check',
-    'Quick check: See availability at all your favorite venues for a specific time. Perfect for "Can I play tonight?"',
+    'Check every favourite venue at once for a date and time of day ("can I play tonight at my clubs?").',
     quickCheckSchema,
     async ({ date, time_preference }) => {
       const favorites = await preferences.getFavorites();
