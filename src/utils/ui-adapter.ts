@@ -5,6 +5,7 @@
  * ChatGPT Apps (text/html+skybridge) widget formats.
  */
 
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { EnhancedTimeSlot } from '../types/index.js';
 import { bundleWidget, determineDisplayMode } from '../widget-renderer/bundler.js';
 import { createSlotCardsResource, createEmptyStateResource, type MCPEmbeddedResource } from './ui-resources.js';
@@ -213,17 +214,34 @@ export function detectClientType(context?: {
 }): UIClientType {
   if (!context) return 'auto';
 
-  const userAgent = context.headers?.['user-agent'] || context.userAgent || '';
-  
-  if (userAgent.includes('ChatGPT') || userAgent.includes('OpenAI')) {
+  const userAgent = (context.headers?.['user-agent'] || context.userAgent || '').toLowerCase();
+
+  if (userAgent.includes('chatgpt') || userAgent.includes('openai')) {
     return 'chatgpt';
   }
-  
-  if (userAgent.includes('Goose') || userAgent.includes('MCP-UI')) {
+
+  if (userAgent.includes('goose') || userAgent.includes('mcp-ui')) {
     return 'goose';
   }
 
   return 'auto';
+}
+
+/**
+ * Which widget format the calling client renders, or null if it renders none.
+ * Uses the clientInfo name from initialize, the MCP Apps UI extension capability,
+ * and (for stateless HTTP, where each request has a fresh server that never saw
+ * initialize) the request's User-Agent header.
+ */
+export function uiClientFor(
+  server: McpServer,
+  extra?: { requestInfo?: { headers?: Record<string, string | string[] | undefined> } }
+): 'chatgpt' | 'goose' | null {
+  const name = server.server.getClientVersion()?.name ?? '';
+  const ua = extra?.requestInfo?.headers?.['user-agent'] ?? '';
+  const type = detectClientType({ userAgent: `${name} ${Array.isArray(ua) ? ua.join(' ') : ua}` });
+  if (type !== 'auto') return type;
+  return server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'] ? 'goose' : null;
 }
 
 /**

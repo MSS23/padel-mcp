@@ -40,20 +40,26 @@ Add this to `claude_desktop_config.json` (Goose uses the same command):
 | Tool | Use it for |
 |---|---|
 | `quick_search` | Presets: `tonight` (17:00+), `tomorrow`, `weekend`, `next_week`, `cheapest_today`. If `location` is omitted, uses the location saved with `set_default_location`. |
-| `find_available_games` | Main search: slots near a location on a date (defaults to today), with an optional start-time window. |
+| `find_available_games` | Main search: slots near a location on a date (defaults to today). Optional start-time window, exact `duration` (60/90/120), `max_price`, and `sort` (`time`, `price` for cheapest first, or `distance`). |
 | `find_nearby_courts` | Venues near a place, with distance. |
 | `check_availability` | Slots at one venue (needs a `venue_id` from a search). |
 | `get_venue_details` | Courts, amenities and address for one venue. |
-| `search_by_duration` | Slots of one exact length (60, 90 or 120 minutes). |
-| `get_weekly_availability` | Multi-day overview. |
-| `find_cheapest_time`, `compare_prices` | Price-sorted slots and per-venue price ranges. |
-| `get_peak_hours` | Busy and quiet hours at a venue. |
 | `save_favorite_venue`, `remove_favorite_venue`, `list_favorite_venues`, `quick_book_check` | Favourites, and "can I play tonight at any of my clubs?" |
 | `set_default_location` | Saves the location `quick_search` uses when none is given. |
 | `set_availability_alert`, `list_availability_alerts`, `cancel_availability_alert`, `check_alerts` | Watch a venue and time window. See below. |
 | `book_court` | Demo checkout widget only. No real booking. |
 
 Locations accept a place name or postcode (geocoded through OpenStreetMap Nominatim) or `"lat,lon"`. Weather comes from Open-Meteo. Neither needs an API key.
+
+`search_by_duration`, `find_cheapest_time`, `compare_prices`, `get_weekly_availability` and `get_peak_hours` were removed on 2026-12-05. See [CHANGELOG.md](CHANGELOG.md) for the replacement calls.
+
+### Search output
+
+`quick_search`, `find_available_games` and `check_availability` return the same shape, kept small for the model:
+
+- **Text:** one line per venue (venue_id, distance, slot count, cheapest price and price per hour), then the first 10 options. An option is one venue, time and price; several free courts at that time are one line. Each line has the venue_id, date and time, minutes, price, courts, weather and a demo booking link.
+- **`structuredContent`** (declared with an `outputSchema`): `search`, `total_found`, `venues[]` and up to `max_results` options in `slots[]`.
+- **Widget:** the HTML slot cards are attached only when the client renders them: Goose or an MCP-UI host (`text/html`), or ChatGPT (`text/html+skybridge`). The server decides from the client name sent at initialize, the MCP Apps UI extension capability, or, over stateless HTTP, the `User-Agent` header. Other clients get no resource. A typical search fell from about 189 KB to about 8 KB.
 
 ### Favourites and alerts
 
@@ -92,7 +98,7 @@ The only environment variable is `PORT`, and only the HTTP server reads it (see 
 | `npm run build:server` | Builds the server only. This is all the MCP server needs at runtime. |
 | `npm run typecheck` | `tsc --noEmit` over all of `src/`, widgets included |
 | `npm run test:unit` | Unit tests in `test/*.test.mjs` (`node:test`, offline, temp HOME). They import `dist/`, so run `build:server` first. |
-| `npm test` | `build:server`, then `test:unit`, then `scripts/smoke.mjs`. The smoke test checks the tool list, a search, input validation, set → check alert firing, `set_default_location`, `--check-alerts`, and a tool list over HTTP `/mcp`. It uses a temporary HOME. |
+| `npm test` | `build:server`, then `test:unit`, then `scripts/smoke.mjs`. The smoke test checks the tool list (and that removed tools are gone), a search's text and `structuredContent`, the `sort: "price"` and `duration` filters, input validation, set → check alert firing, `set_default_location`, `--check-alerts`, and a tool list over HTTP `/mcp`, where a Goose `User-Agent` must get the widget and the stdio client must not. It uses a temporary HOME. |
 | `npm run dev` | HTTP server with hot reload (tsx) |
 | `npm run start:stdio` | stdio server |
 | `npm run demo:widgets` | Writes standalone widget HTML files to `demo/output/` (see `demo/README.md`) |
@@ -111,7 +117,8 @@ src/
   services/preferences.ts   favourites persistence
   utils/dates.ts            local-date helpers (never parse YYYY-MM-DD with new Date()) + time-window check
   utils/json-store.ts       atomic, re-read-every-time JSON files for ~/.padel-finder
-  utils/ui-adapter.ts       picks Goose MCP-UI (text/html) or ChatGPT Apps (text/html+skybridge)
+  utils/slot-results.ts     shared search output: compact text, structuredContent + outputSchema, widget for UI clients
+  utils/ui-adapter.ts       uiClientFor(): Goose MCP-UI (text/html), ChatGPT Apps (text/html+skybridge) or no widget
   widget-renderer/          server-side Preact rendering for ChatGPT widgets
   widgets/                  Preact widget components
   ui/                       HTML/CSS components for Goose MCP-UI
@@ -121,7 +128,7 @@ src/
 
 1. Create `src/widgets/YourWidget/index.tsx` (Preact).
 2. Add a `case 'YourWidget'` to `src/widget-renderer/bundler.ts`.
-3. Return it from a tool through `getUIAdapter(detectClientType())`.
+3. In the tool callback `(args, extra)`, call `uiClientFor(server, extra)`. Attach the widget only when it returns `'goose'` or `'chatgpt'`, using `getUIAdapter(thatValue)`. A `null` result means the client renders no widgets, so send text only.
 
 ## License
 
