@@ -18,7 +18,7 @@ export const getVenueDetailsSchema = {
 export function registerGetVenueDetails(server: McpServer): void {
   server.tool(
     'get_venue_details',
-    'Get detailed information about a specific padel venue including address, contact info, courts, and amenities.',
+    'Address, contact details, courts (indoor/outdoor) and amenities for one venue_id.',
     getVenueDetailsSchema,
     async ({ venue_id }) => {
       const details = await getVenueDetails(venue_id);
