@@ -13,7 +13,7 @@
 - A venue exactly at the search point reported `distance_km: undefined` instead of `0`.
 - Per-slot weather looked up the slot's UTC hour in Open-Meteo's venue-local forecast, so during BST every slot showed the previous hour's weather. Slot times are now matched by wall clock (or shifted by the forecast's `utc_offset_seconds` when they carry an offset).
 - A failed or hanging Open-Meteo call was retried for every slot with no timeout. The fetch now times out after 5 s and a failure is cached for 2 minutes.
-- Weather codes 66-86 (including "Slight rain showers") were all marked "severe weather" by a `>= 65` check; only heavy/freezing rain, snow, violent showers and thunderstorms are now.
+- Every weather code from 65 up was marked "severe weather" by a `>= 65` check, including 80-81 (slight and moderate rain showers). Only heavy or freezing rain, snow, violent showers and thunderstorms are severe now.
 - The weekly view's daily condition was read from about 06:00 instead of the middle of the daytime hours (wrong array index).
 - Google Calendar links converted venue-local slot times through the server's time zone, so a server outside the UK (or on UTC during BST) shifted the event. Times without an offset are now sent as floating local times.
 - Alerts and preferences were read from disk once per process and then written back from memory. A `--check-alerts` run that fired an alert was undone by the next write from a running server, so the alert fired again; favourites saved by another server process were dropped. Every read now hits disk and writes are read-modify-write (`src/utils/json-store.ts`).

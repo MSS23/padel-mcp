@@ -57,7 +57,7 @@ Locations accept a place name or postcode (geocoded through OpenStreetMap Nomina
 
 ### Favourites and alerts
 
-- Stored as JSON in `~/.padel-finder/` (`preferences.json`, `alerts.json`), so they survive restarts. On a hosted server that directory is ephemeral.
+- Stored as JSON in `~/.padel-finder/` (`preferences.json`, `alerts.json`), so they survive restarts. On a hosted server that directory is ephemeral. Files are re-read on every access and written atomically, so a running server and a `--check-alerts` run can share them. A file that is not valid JSON is moved to `<file>.corrupt-<timestamp>` and replaced with an empty one.
 - **Alerts are evaluated when `check_alerts` runs, or when you run `node dist/index.js --check-alerts`.** The CLI mode checks every active alert once, prints each fired alert as a JSON line and exits, so you can schedule it:
   ```bash
   # crontab: every 15 minutes
@@ -67,6 +67,9 @@ Locations accept a place name or postcode (geocoded through OpenStreetMap Nomina
   - `log`: appends to `~/.padel-finder/notifications.log`
   - `webhook`: POSTs JSON to your URL. An [ntfy](https://ntfy.sh) topic URL (`https://ntfy.sh/<your-topic>`) works as is and pushes to your phone. Telegram's Bot API needs its own `{chat_id, text}` body, so put a relay (n8n, a small function) in front of it.
   - `callback`: the slots are only returned in the `check_alerts` response
+
+  If delivery fails (webhook timeout after 10 s, network error or non-2xx response, or the log file can't be written), the alert stays active and the next check tries again.
+- Time windows are inclusive start times. An end before the start (e.g. `22:00`-`01:00`) wraps past midnight in the search tools; `set_availability_alert` still rejects it.
 
 ## HTTP server (Streamable HTTP)
 
@@ -102,10 +105,12 @@ src/
   tools/index.ts            server factory, LLM instructions, tool registration
   tools/*.ts                one file per tool (zod schemas = input validation)
   services/playtomic.ts     simulated venue + slot source; `CourtDataSource` + `setCourtDataSource()` is the swap point for a real API
-  services/geocoding.ts     Nominatim + hardcoded UK city fallback, cached
+  services/geocoding.ts     Nominatim (max 1 req/s per process) + hardcoded UK city fallback, cached
   services/weather.ts       Open-Meteo forecast per slot
   services/alerts.ts        alert persistence + notification delivery
   services/preferences.ts   favourites persistence
+  utils/dates.ts            local-date helpers (never parse YYYY-MM-DD with new Date()) + time-window check
+  utils/json-store.ts       atomic, re-read-every-time JSON files for ~/.padel-finder
   utils/ui-adapter.ts       picks Goose MCP-UI (text/html) or ChatGPT Apps (text/html+skybridge)
   widget-renderer/          server-side Preact rendering for ChatGPT widgets
   widgets/                  Preact widget components
