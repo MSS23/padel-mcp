@@ -32,6 +32,9 @@ try {
     assert.ok(names.includes(n), `missing tool ${n}`);
   }
   assert.ok(!names.some((n) => n.startsWith('test_')), 'test tools should not be exposed');
+  for (const n of ['search_by_duration', 'find_cheapest_time', 'compare_prices', 'get_weekly_availability', 'get_peak_hours']) {
+    assert.ok(!names.includes(n), `${n} was merged away (see CHANGELOG.md)`);
+  }
 
   // Chiswick (lat,lon so no geocoding call), tomorrow
   const games = await client.callTool({
@@ -39,9 +42,21 @@ try {
     arguments: { location: '51.4927,-0.2661', date: tomorrow, preferred_time_start: '06:00', preferred_time_end: '22:00', include_weather: false },
   });
   assert.ok(!games.isError, text(games));
-  const json = JSON.parse(text(games).match(/```json\n([\s\S]*?)\n```/)[1]);
+  const json = games.structuredContent;
   assert.ok(json.total_found > 0, 'expected slots near Chiswick');
-  assert.equal(json.results[0].venue_id.startsWith('london-'), true);
+  assert.equal(json.slots[0].venue_id.startsWith('london-'), true);
+  assert.match(text(games), /london-\S+ \| \d{4}-\d{2}-\d{2} \d{2}:\d{2}-/, 'text summary lists slots');
+  assert.ok(text(games).length < 4000, 'text summary stays compact');
+  assert.ok(!games.content.some((c) => c.type === 'resource'), 'no widget for a client that does not render one');
+
+  // Merged tools: sort "price" (was find_cheapest_time / compare_prices), duration (was search_by_duration)
+  const cheap = await client.callTool({ name: 'find_available_games', arguments: { location: '51.4927,-0.2661', date: tomorrow, sort: 'price', include_weather: false } });
+  const prices = cheap.structuredContent.slots.map((s) => s.price);
+  assert.deepEqual(prices, [...prices].sort((a, b) => a - b), 'sort price is cheapest first');
+  assert.ok(cheap.structuredContent.venues[0].min_price_per_hour > 0, 'per-venue price roll-up');
+  const d90 = await client.callTool({ name: 'find_available_games', arguments: { location: '51.4927,-0.2661', date: tomorrow, duration: 90, include_weather: false } });
+  const d90slots = d90.structuredContent.slots;
+  assert.ok(d90slots.length > 0 && d90slots.every((s) => s.duration_minutes === 90), 'duration filter');
 
   const noDate = await client.callTool({ name: 'find_available_games', arguments: { location: '51.4927,-0.2661', include_weather: false } });
   assert.ok(!noDate.isError, 'date should be optional');
@@ -77,13 +92,17 @@ try {
   for (let i = 0; i < 50 && !httpClient; i++) {
     await new Promise((r) => setTimeout(r, 100));
     const c = new Client({ name: 'smoke-http', version: '0.0.0' });
-    try { await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`))); httpClient = c; } catch {}
+    // Goose user agent: in stateless HTTP the widget client is detected from this header
+    const headers = { 'user-agent': 'goose/1.0' };
+    try { await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), { requestInit: { headers } })); httpClient = c; } catch {}
   }
   assert.ok(httpClient, 'HTTP server did not accept /mcp');
   assert.equal((await httpClient.listTools()).tools.length, names.length, 'HTTP and stdio expose the same tools');
+  const ui = await httpClient.callTool({ name: 'quick_search', arguments: { preset: 'tomorrow', location: '51.4927,-0.2661' } });
+  assert.ok(ui.content.some((c) => c.type === 'resource' && c.resource.uri.startsWith('ui://')), 'Goose gets the slot-cards widget');
   await httpClient.close();
 
-  console.log(`smoke OK: ${names.length} tools, ${json.total_found} slots, alert fired, --check-alerts + HTTP ok`);
+  console.log(`smoke OK: ${names.length} tools, ${json.total_found} slots, price/duration filters ok, alert fired, --check-alerts + HTTP widget ok`);
 } finally {
   http?.kill();
   await client.close().catch(() => {});

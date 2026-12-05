@@ -9,13 +9,37 @@ import type { Coordinates, GeocodingResult } from '../types/index.js';
 import { cache } from './cache.js';
 
 const NOMINATIM_BASE_URL = 'https://nominatim.openstreetmap.org';
+const NOMINATIM_MIN_INTERVAL_MS = 1000; // usage policy: max 1 request per second
+
+let nominatimGate: Promise<void> = Promise.resolve();
+let nominatimNextAt = 0;
+
+/**
+ * fetch() for Nominatim: User-Agent (required), 5 s timeout, and requests spaced
+ * NOMINATIM_MIN_INTERVAL_MS apart.
+ * shortcut: the spacing is per process; several server processes can still exceed 1 req/s together.
+ */
+function nominatimFetch(url: URL): Promise<Response> {
+  const turn = nominatimGate.then(async () => {
+    const wait = nominatimNextAt - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    nominatimNextAt = Date.now() + NOMINATIM_MIN_INTERVAL_MS;
+  });
+  nominatimGate = turn;
+  return turn.then(() =>
+    fetch(url.toString(), {
+      headers: { 'User-Agent': 'PadelFinderMCP/2.1 (https://github.com/MSS23/padel-mcp)' },
+      signal: AbortSignal.timeout(5000),
+    })
+  );
+}
 
 /**
  * Geocode an address to coordinates using Nominatim OSM
  */
 export async function geocodeAddress(address: string): Promise<Coordinates | null> {
   // Check cache first (7 days TTL)
-  const cacheKey = `geocoding:address:${address.toLowerCase().trim()}`;
+  const cacheKey = `geocoding:address:${address.toLowerCase().trim().replace(/\s+/g, ' ')}`;
   const cached = cache.get<Coordinates>(cacheKey);
   if (cached) {
     return cached;
@@ -28,13 +52,7 @@ export async function geocodeAddress(address: string): Promise<Coordinates | nul
     url.searchParams.set('limit', '1');
     url.searchParams.set('addressdetails', '1');
     
-    // Add User-Agent header (required by Nominatim)
-    const response = await fetch(url.toString(), {
-      headers: {
-        'User-Agent': 'PadelFinderMCP/2.1 (https://github.com/MSS23/padel-mcp)',
-      },
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await nominatimFetch(url);
 
     if (!response.ok) {
       throw new Error(`Geocoding API error: ${response.status}`);
@@ -146,12 +164,7 @@ export async function reverseGeocode(coords: Coordinates): Promise<string | null
     url.searchParams.set('format', 'json');
     url.searchParams.set('addressdetails', '1');
 
-    const response = await fetch(url.toString(), {
-      headers: {
-        'User-Agent': 'PadelFinderMCP/2.1 (https://github.com/MSS23/padel-mcp)',
-      },
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await nominatimFetch(url);
 
     if (!response.ok) {
       throw new Error(`Reverse geocoding API error: ${response.status}`);

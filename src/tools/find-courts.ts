@@ -33,7 +33,7 @@ export const findCourtsSchema = {
 export function registerFindCourts(server: McpServer): void {
   server.tool(
     'find_nearby_courts',
-    'Find padel courts and venues near a given location. Returns a list of venues with their addresses and distances.',
+    'Venues near a location: venue_id, name, address, distance. Use for where to play; for open slots use find_available_games.',
     findCourtsSchema,
     async ({ location, radius_km, max_results }) => {
       const radiusKm = radius_km ?? 10;
