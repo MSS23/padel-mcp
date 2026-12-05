@@ -5,9 +5,9 @@
  * Persists to a JSON file for simplicity.
  */
 
-import { readFile, writeFile, mkdir } from 'fs/promises';
-import { join, dirname } from 'path';
+import { join } from 'path';
 import { homedir } from 'os';
+import { readJson, updateJson } from '../utils/json-store.js';
 
 export interface FavoriteVenue {
   venue_id: string;
@@ -26,13 +26,14 @@ export interface UserPreferences {
   favorites: FavoriteVenue[];
 }
 
-const DEFAULT_PREFERENCES: UserPreferences = {
-  favorites: [],
+const defaults = (): UserPreferences => ({ favorites: [] });
+const withDefaults = (p: UserPreferences): UserPreferences => {
+  if (!Array.isArray(p.favorites)) p.favorites = [];
+  return p;
 };
 
 class PreferencesService {
   private prefsPath: string;
-  private preferences: UserPreferences | null = null;
 
   constructor() {
     // Store preferences in user's home directory
@@ -40,39 +41,15 @@ class PreferencesService {
   }
 
   /**
-   * Load preferences from disk
+   * Load preferences from disk. Always re-read: another server process may have written them.
    */
   async load(): Promise<UserPreferences> {
-    if (this.preferences) {
-      return this.preferences;
-    }
-
-    try {
-      const data = await readFile(this.prefsPath, 'utf-8');
-      this.preferences = { ...DEFAULT_PREFERENCES, ...JSON.parse(data) };
-    } catch {
-      // File doesn't exist or is invalid, use defaults
-      this.preferences = { ...DEFAULT_PREFERENCES };
-    }
-
-    return this.preferences!;
+    return withDefaults(await readJson(this.prefsPath, defaults));
   }
 
-  /**
-   * Save preferences to disk
-   */
-  async save(): Promise<void> {
-    if (!this.preferences) {
-      return;
-    }
-
-    try {
-      // Ensure directory exists
-      await mkdir(dirname(this.prefsPath), { recursive: true });
-      await writeFile(this.prefsPath, JSON.stringify(this.preferences, null, 2));
-    } catch (error) {
-      console.error('Failed to save preferences:', error);
-    }
+  /** Read-modify-write the preferences file (atomic, serialised in this process). */
+  private update<R>(fn: (prefs: UserPreferences) => R): Promise<R> {
+    return updateJson(this.prefsPath, defaults, (p) => fn(withDefaults(p)));
   }
 
   /**
@@ -89,9 +66,9 @@ class PreferencesService {
     key: K,
     value: UserPreferences[K]
   ): Promise<void> {
-    const prefs = await this.load();
-    prefs[key] = value;
-    await this.save();
+    await this.update((prefs) => {
+      prefs[key] = value;
+    });
   }
 
   /**
@@ -106,42 +83,36 @@ class PreferencesService {
    * Add a venue to favorites
    */
   async addFavorite(venue: Omit<FavoriteVenue, 'added_at'>): Promise<FavoriteVenue> {
-    const prefs = await this.load();
-
-    // Check if already exists
-    const existing = prefs.favorites.find((f) => f.venue_id === venue.venue_id);
-    if (existing) {
-      // Update nickname if provided
-      if (venue.nickname) {
-        existing.nickname = venue.nickname;
-        await this.save();
+    return this.update((prefs) => {
+      // Check if already exists
+      const existing = prefs.favorites.find((f) => f.venue_id === venue.venue_id);
+      if (existing) {
+        // Update nickname if provided
+        if (venue.nickname) {
+          existing.nickname = venue.nickname;
+        }
+        return existing;
       }
-      return existing;
-    }
 
-    const favorite: FavoriteVenue = {
-      ...venue,
-      added_at: new Date().toISOString(),
-    };
+      const favorite: FavoriteVenue = {
+        ...venue,
+        added_at: new Date().toISOString(),
+      };
 
-    prefs.favorites.push(favorite);
-    await this.save();
-    return favorite;
+      prefs.favorites.push(favorite);
+      return favorite;
+    });
   }
 
   /**
    * Remove a venue from favorites
    */
   async removeFavorite(venueId: string): Promise<boolean> {
-    const prefs = await this.load();
-    const initialLength = prefs.favorites.length;
-    prefs.favorites = prefs.favorites.filter((f) => f.venue_id !== venueId);
-
-    if (prefs.favorites.length < initialLength) {
-      await this.save();
-      return true;
-    }
-    return false;
+    return this.update((prefs) => {
+      const initialLength = prefs.favorites.length;
+      prefs.favorites = prefs.favorites.filter((f) => f.venue_id !== venueId);
+      return prefs.favorites.length < initialLength;
+    });
   }
 
   /**

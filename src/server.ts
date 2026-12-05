@@ -39,6 +39,7 @@ const httpServer = createServer(async (req, res) => {
   if (pathname === '/mcp') {
     // Stateless mode has no server-initiated stream or session to delete.
     if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
       json(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed' }, id: null });
       return;
     }

@@ -22,6 +22,7 @@ import type {
   EnhancedTimeSlotWithProperties,
 } from '../types/index.js';
 import { cache } from './cache.js';
+import { inTimeWindow, todayLocal } from '../utils/dates.js';
 
 // Venue types for pricing variation
 type VenueType = 'premium' | 'standard' | 'budget';
@@ -764,6 +765,7 @@ function generateVenueAvailability(
   const slots: TimeSlot[] = [];
   const targetDate = new Date(`${date}T00:00:00`); // local midnight; new Date('YYYY-MM-DD') is UTC
   const now = new Date();
+  if (date < todayLocal()) return []; // past dates can't be booked
   const isToday = targetDate.toDateString() === now.toDateString();
   const currentHour = isToday ? now.getHours() : -1;
   const isWeekend = targetDate.getDay() === 0 || targetDate.getDay() === 6;
@@ -836,7 +838,7 @@ function mockToVenue(mockVenue: MockVenueData, userCoords?: Coordinates): Venue 
     address: `${mockVenue.address}, ${mockVenue.city} ${mockVenue.postcode}`,
     city: mockVenue.city,
     coordinates: mockVenue.coordinates,
-    distance_km: distance_km ? Math.round(distance_km * 10) / 10 : undefined,
+    distance_km: distance_km !== undefined ? Math.round(distance_km * 10) / 10 : undefined,
     platform: 'playtomic',
     image_url: mockVenue.image_url,
   };
@@ -902,7 +904,8 @@ export async function findNearbyVenues(
   maxResults: number = 20,
   locationName?: string
 ): Promise<Venue[]> {
-  const cacheKey = `venues:${coordinates.latitude.toFixed(2)},${coordinates.longitude.toFixed(2)}:${radiusKm}`;
+  // 4 dp (~11 m): distances are per-caller, so a coarser key would serve another point's distances
+  const cacheKey = `venues:${coordinates.latitude.toFixed(4)},${coordinates.longitude.toFixed(4)}:${radiusKm}:${maxResults}`;
   const cached = cache.get<Venue[]>(cacheKey);
   if (cached) {
     return cached;
@@ -959,8 +962,7 @@ export async function findAvailableGames(
       // Filter by time range if specified
       if (preferredTimeStart || preferredTimeEnd) {
         const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-        if (preferredTimeStart && slotTime < preferredTimeStart) continue;
-        if (preferredTimeEnd && slotTime > preferredTimeEnd) continue;
+        if (!inTimeWindow(slotTime, preferredTimeStart, preferredTimeEnd)) continue;
       }
 
       // Add distance info
@@ -1097,8 +1099,7 @@ export async function findAvailableGamesWithFilters(
       // Apply time filters
       if (preferredTimeStart || preferredTimeEnd) {
         const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-        if (preferredTimeStart && slotTime < preferredTimeStart) continue;
-        if (preferredTimeEnd && slotTime > preferredTimeEnd) continue;
+        if (!inTimeWindow(slotTime, preferredTimeStart, preferredTimeEnd)) continue;
       }
 
       // Apply property filters

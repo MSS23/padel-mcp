@@ -5,6 +5,7 @@
  */
 
 import { z } from 'zod';
+import { addDays, parseLocalDate } from '../utils/dates.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { parseLocation } from '../services/geocoding.js';
 import { findAvailableGamesWithFilters, getVenueDetails } from '../services/playtomic.js';
@@ -38,7 +39,8 @@ function getTomorrowDate(): string {
 function getWeekendDates(): { saturday: string; sunday: string } {
   const today = new Date();
   const dayOfWeek = today.getDay();
-  const daysUntilSaturday = (6 - dayOfWeek + 7) % 7 || 7;
+  // Saturday -> today; Sunday -> yesterday (filtered out as past by the caller)
+  const daysUntilSaturday = dayOfWeek === 0 ? -1 : 6 - dayOfWeek;
 
   const saturday = new Date(today);
   saturday.setDate(today.getDate() + daysUntilSaturday);
@@ -102,7 +104,7 @@ function getPresetConfig(preset: QuickSearchPreset): {
     case 'weekend': {
       const { saturday, sunday } = getWeekendDates();
       return {
-        dates: [saturday, sunday],
+        dates: [saturday, sunday].filter((d) => d >= getTodayDate()),
         sortBy: 'time',
         description: `this weekend (${saturday} & ${sunday})`,
       };
@@ -110,13 +112,7 @@ function getPresetConfig(preset: QuickSearchPreset): {
     case 'next_week': {
       const { start, end } = getNextWeekDates();
       // Generate all dates in the week
-      const dates: string[] = [];
-      const current = new Date(start);
-      const endDate = new Date(end);
-      while (current <= endDate) {
-        dates.push(current.toLocaleDateString('en-CA'));
-        current.setDate(current.getDate() + 1);
-      }
+      const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
       return {
         dates,
         sortBy: 'time',
@@ -326,7 +322,7 @@ export function registerQuickSearch(server: McpServer): void {
       }
 
       for (const [date, dateSlots] of slotsByDate) {
-        const dayName = new Date(date).toLocaleDateString('en-US', { weekday: 'long' });
+        const dayName = parseLocalDate(date).toLocaleDateString('en-US', { weekday: 'long' });
         summary += `### 📅 ${dayName}, ${date}\n\n`;
 
         // Group by venue within date

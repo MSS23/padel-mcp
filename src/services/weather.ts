@@ -23,6 +23,7 @@ export interface WeatherInfo {
 
 // Open-Meteo API response types
 interface OpenMeteoResponse {
+  utc_offset_seconds?: number;
   hourly: {
     time: string[];
     temperature_2m: number[];
@@ -72,6 +73,10 @@ const WEATHER_CODES: Record<number, { condition: string; emoji: string }> = {
 
 const OPEN_METEO_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
 const WEATHER_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+const WEATHER_FAILURE_TTL = 2 * 60 * 1000; // don't refetch a failed forecast for every slot
+const FAILED = { failed: true } as const;
+// Heavy rain, freezing rain, snow, violent showers, thunderstorms
+const SEVERE_CODES = new Set([65, 66, 67, 71, 73, 75, 77, 82, 85, 86, 95, 96, 99]);
 
 /**
  * Get weather code info or default
@@ -89,7 +94,7 @@ function assessPlayability(
   weatherCode: number
 ): { is_playable: boolean; note?: string } {
   // Heavy rain, thunderstorm, or snow
-  if (weatherCode >= 65 || weatherCode >= 95) {
+  if (SEVERE_CODES.has(weatherCode)) {
     return { is_playable: false, note: 'Not recommended - severe weather expected' };
   }
 
@@ -125,35 +130,30 @@ async function fetchWeatherForecast(
 ): Promise<OpenMeteoResponse | null> {
   const cacheKey = `weather:${coordinates.latitude.toFixed(2)},${coordinates.longitude.toFixed(2)}`;
 
-  return cache.getOrSet(
-    cacheKey,
-    async () => {
-      const url = new URL(OPEN_METEO_BASE_URL);
-      url.searchParams.set('latitude', coordinates.latitude.toString());
-      url.searchParams.set('longitude', coordinates.longitude.toString());
-      url.searchParams.set(
-        'hourly',
-        'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weathercode,windspeed_10m'
-      );
-      url.searchParams.set('timezone', timezone);
-      url.searchParams.set('forecast_days', '7');
+  const cached = cache.get<OpenMeteoResponse | typeof FAILED>(cacheKey);
+  if (cached) return 'failed' in cached ? null : cached;
 
-      try {
-        const response = await fetch(url.toString());
-
-        if (!response.ok) {
-          console.error(`Weather API error: ${response.status}`);
-          return null;
-        }
-
-        return (await response.json()) as OpenMeteoResponse;
-      } catch (error) {
-        console.error('Weather fetch error:', error);
-        return null;
-      }
-    },
-    WEATHER_CACHE_TTL
+  const url = new URL(OPEN_METEO_BASE_URL);
+  url.searchParams.set('latitude', coordinates.latitude.toString());
+  url.searchParams.set('longitude', coordinates.longitude.toString());
+  url.searchParams.set(
+    'hourly',
+    'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,weathercode,windspeed_10m'
   );
+  url.searchParams.set('timezone', timezone);
+  url.searchParams.set('forecast_days', '7');
+
+  try {
+    const response = await fetch(url.toString(), { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error(`Weather API error: ${response.status}`);
+    const data = (await response.json()) as OpenMeteoResponse;
+    cache.set(cacheKey, data, WEATHER_CACHE_TTL);
+    return data;
+  } catch (error) {
+    console.error('Weather fetch error:', error);
+    cache.set(cacheKey, FAILED, WEATHER_FAILURE_TTL);
+    return null;
+  }
 }
 
 /**
@@ -169,21 +169,26 @@ export async function getWeatherForSlot(
     return null;
   }
 
-  // Parse the datetime and find the matching hour
-  const targetDate = new Date(datetime);
-  const targetHour = targetDate.toISOString().slice(0, 13) + ':00'; // Format: "2025-01-05T18:00"
+  // Forecast hours are venue-local wall clock (timezone=auto). A slot time without an
+  // offset is already venue-local; one with an offset is shifted by the forecast's UTC offset.
+  const hasOffset = /(Z|[+-]\d{2}:?\d{2})$/i.test(datetime);
+  const targetWall = hasOffset
+    ? new Date(new Date(datetime).getTime() + (forecast.utc_offset_seconds ?? 0) * 1000).toISOString().slice(0, 16)
+    : datetime.slice(0, 16); // "2025-01-05T18:00"
+  // Compare wall-clock strings as if UTC so the server's own time zone plays no part.
+  const wallMs = (wall: string) => Date.parse(`${wall.slice(0, 16)}:00Z`);
 
   // Find index of the matching hour
-  const hourIndex = forecast.hourly.time.findIndex((time) => time.startsWith(targetHour.slice(0, 13)));
+  const hourIndex = forecast.hourly.time.findIndex((time) => time.startsWith(targetWall.slice(0, 13)));
 
   if (hourIndex === -1) {
     // Try to find closest hour within the forecast
-    const targetTime = targetDate.getTime();
+    const targetTime = wallMs(targetWall);
     let closestIndex = 0;
     let closestDiff = Infinity;
 
     forecast.hourly.time.forEach((time, index) => {
-      const diff = Math.abs(new Date(time).getTime() - targetTime);
+      const diff = Math.abs(wallMs(time) - targetTime);
       if (diff < closestDiff) {
         closestDiff = diff;
         closestIndex = index;
@@ -259,7 +264,7 @@ export async function getDailyWeatherSummary(
 
   const dominantCode =
     daytimeHours.length > 0
-      ? weatherCodes[Math.floor(daytimeHours.length / 2)] // Middle of day
+      ? forecast.hourly.weathercode[daytimeHours[Math.floor(daytimeHours.length / 2)].index] // Middle of day
       : weatherCodes[Math.floor(weatherCodes.length / 2)];
 
   const { condition, emoji } = getWeatherCodeInfo(dominantCode);

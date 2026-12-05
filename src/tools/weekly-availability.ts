@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import { addDays, inTimeWindow, parseLocalDate } from '../utils/dates.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { checkVenueAvailability, findNearbyVenues, getVenueDetails } from '../services/playtomic.js';
 import { parseLocation } from '../services/geocoding.js';
@@ -46,14 +47,7 @@ export const weeklyAvailabilitySchema = {
 };
 
 function getDayName(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('en-US', { weekday: 'short' });
-}
-
-function addDays(dateStr: string, days: number): string {
-  const date = new Date(dateStr);
-  date.setDate(date.getDate() + days);
-  return date.toLocaleDateString('en-CA');
+  return parseLocalDate(dateStr).toLocaleDateString('en-US', { weekday: 'short' });
 }
 
 export function registerWeeklyAvailability(server: McpServer): void {
@@ -122,7 +116,7 @@ export function registerWeeklyAvailability(server: McpServer): void {
           if (details) {
             venueCoords = details.coordinates;
             venueAddress = `${details.address}, ${details.city}`;
-            if (venue_id && !venueName) {
+            if (venue_id) {
               venueName = details.name;
             }
           }
@@ -143,9 +137,7 @@ export function registerWeeklyAvailability(server: McpServer): void {
           if (time_start || time_end) {
             slots = slots.filter((slot) => {
               const slotTime = slot.start_time.split('T')[1]?.substring(0, 5) ?? '00:00';
-              if (time_start && slotTime < time_start) return false;
-              if (time_end && slotTime > time_end) return false;
-              return true;
+              return inTimeWindow(slotTime, time_start, time_end);
             });
           }
 
