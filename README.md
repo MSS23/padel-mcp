@@ -44,6 +44,7 @@ Add this to `claude_desktop_config.json` (Goose uses the same command):
 | `find_nearby_courts` | Venues near a place, with distance. |
 | `check_availability` | Slots at one venue (needs a `venue_id` from a search). |
 | `get_venue_details` | Courts, amenities and address for one venue. |
+| `get_peak_hours` | Busy (fewest free courts) and quiet hours at one venue, with average prices. |
 | `save_favorite_venue`, `remove_favorite_venue`, `list_favorite_venues`, `quick_book_check` | Favourites, and "can I play tonight at any of my clubs?" |
 | `set_default_location` | Saves the location `quick_search` uses when none is given. |
 | `set_availability_alert`, `list_availability_alerts`, `cancel_availability_alert`, `check_alerts` | Watch a venue and time window. See below. |
@@ -51,7 +52,7 @@ Add this to `claude_desktop_config.json` (Goose uses the same command):
 
 Locations accept a place name or postcode (geocoded through OpenStreetMap Nominatim) or `"lat,lon"`. Weather comes from Open-Meteo. Neither needs an API key.
 
-`search_by_duration`, `find_cheapest_time`, `compare_prices`, `get_weekly_availability` and `get_peak_hours` were removed on 2026-12-05. See [CHANGELOG.md](CHANGELOG.md) for the replacement calls.
+`search_by_duration`, `find_cheapest_time`, `compare_prices` and `get_weekly_availability` were removed on 2026-12-05 (`get_peak_hours` was removed too, then restored). See [CHANGELOG.md](CHANGELOG.md) for the replacement calls.
 
 ### Search output
 
