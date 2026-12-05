@@ -28,11 +28,11 @@ try {
 
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name);
-  for (const n of ['find_available_games', 'quick_search', 'set_availability_alert', 'check_alerts', 'set_default_location']) {
+  for (const n of ['find_available_games', 'quick_search', 'set_availability_alert', 'check_alerts', 'set_default_location', 'get_peak_hours']) {
     assert.ok(names.includes(n), `missing tool ${n}`);
   }
   assert.ok(!names.some((n) => n.startsWith('test_')), 'test tools should not be exposed');
-  for (const n of ['search_by_duration', 'find_cheapest_time', 'compare_prices', 'get_weekly_availability', 'get_peak_hours']) {
+  for (const n of ['search_by_duration', 'find_cheapest_time', 'compare_prices', 'get_weekly_availability']) {
     assert.ok(!names.includes(n), `${n} was merged away (see CHANGELOG.md)`);
   }
 

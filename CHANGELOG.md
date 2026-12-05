@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Restored
+
+- `get_peak_hours` is back, with the fix for its inverted labels: the hours with the fewest free courts are now "peak (busy)" and the hours with the most are "off-peak". 16 tools.
+
 ### Breaking: tools removed (20 tools are now 15)
 
 | Old call | New call |
