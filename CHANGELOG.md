@@ -25,6 +25,7 @@
 - Nominatim's 1 request/second limit was not enforced; concurrent lookups (e.g. several HTTP clients) fired at once. Requests are now spaced 1 s apart per process.
 - The geocoding cache key kept repeated inner whitespace, so `"Padel Town,  UK"` and `"padel town, uk"` were separate lookups.
 - HTTP `405` on `/mcp` (GET, DELETE, ...) had no `Allow` header, which RFC 9110 requires; it now sends `Allow: POST`.
+- `get_peak_hours` labelled the hours with the most free courts as "peak (busy)" and the fewest as "off-peak". Busy is now measured as fewer free courts than the quietest hour.
 
 ### Added
 

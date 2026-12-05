@@ -68,16 +68,19 @@ export function registerPeakHours(server: McpServer): void {
           return { hour, count: data.count, avgPrice };
         });
 
-      // Determine popularity thresholds
+      // Determine popularity thresholds. Busy = fewer free courts than the quietest hour.
       const counts = hours.map((h) => h.count);
       const maxCount = Math.max(...counts);
-      const avgCount = counts.reduce((a, b) => a + b, 0) / counts.length;
+      const busyness = (count: number) => maxCount - count;
+      const maxBusy = Math.max(...counts.map(busyness));
+      const avgBusy = counts.reduce((a, c) => a + busyness(c), 0) / counts.length;
 
       const hourlyStats: HourlyStats[] = hours.map((h) => {
         let popularity: 'low' | 'medium' | 'high';
-        if (h.count >= maxCount * 0.8) {
+        const busy = busyness(h.count);
+        if (busy > 0 && busy >= maxBusy * 0.8) {
           popularity = 'high';
-        } else if (h.count >= avgCount) {
+        } else if (busy > 0 && busy >= avgBusy) {
           popularity = 'medium';
         } else {
           popularity = 'low';
